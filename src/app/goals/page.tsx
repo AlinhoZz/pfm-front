@@ -23,7 +23,7 @@ type Goal = {
   id: string
   description: string
   targetAmount: number
-  targetDate: string // dd/MM/yyyy ou yyyy-MM-dd
+  targetDate: string 
   dateCreated?: string
   accumulated?: number
   progress?: number
@@ -80,7 +80,7 @@ export default function GoalsPage() {
   const [contribSaving, setContribSaving] = useState(false)
   const [contribError, setContribError] = useState<string | null>(null)
 
-  // ✅ NOVO: PREVISÃO DA META
+  // PREVISÃO DA META
   const [showPrediction, setShowPrediction] = useState(false)
   const [predictionGoal, setPredictionGoal] = useState<Goal | null>(null)
   const [prediction, setPrediction] = useState<GoalPredictionResultDTO | null>(null)
@@ -118,7 +118,6 @@ export default function GoalsPage() {
 
   const safeErrorMessage = (e: any) => {
     const msg = e?.message || ""
-    // seu api() joga Error(text). Às vezes text é JSON string.
     try {
       const j = JSON.parse(msg)
       if (j?.message) return String(j.message)
@@ -393,7 +392,7 @@ export default function GoalsPage() {
     }
   }
 
-  // --------- ✅ PREVISÃO DA META ----------
+  // --------- PREVISÃO DA META ----------
   const closePrediction = () => {
     setShowPrediction(false)
     setPredictionGoal(null)
@@ -556,7 +555,7 @@ export default function GoalsPage() {
                       Contribuir
                     </button>
 
-                    {/* ✅ NOVO: botão de previsão */}
+                    {/* botão de previsão */}
                     <button
                       onClick={() => openPrediction(goal)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-sm hover:bg-indigo-100"
@@ -828,7 +827,7 @@ export default function GoalsPage() {
         </div>
       )}
 
-      {/* ✅ Modal Previsão */}
+      {/* Modal Previsão */}
       {showPrediction && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 relative">
