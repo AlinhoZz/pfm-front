@@ -14,7 +14,7 @@ import SecurityLoading from "@/components/security-loading"
 
 const API_BASE =
   typeof window !== "undefined"
-    ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
+    ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081"
     : process.env.NEXT_PUBLIC_API_BASE_URL
 
 export default function LoginPage() {

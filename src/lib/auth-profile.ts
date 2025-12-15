@@ -1,6 +1,6 @@
 const API_BASE =
   typeof window !== "undefined"
-    ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
+    ? process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081"
     : process.env.NEXT_PUBLIC_API_BASE_URL
 
 export function applyLoginProfile(
@@ -27,7 +27,7 @@ export function applyLoginProfile(
       let finalEmail: string | null = email
 
       if (clientId) {
-        const base = API_BASE || "http://localhost:8080"
+        const base = API_BASE || "http://localhost:8081"
 
         try {
           const res = await fetch(`${base}/clients/${clientId}`, {

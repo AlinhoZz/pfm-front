@@ -14,6 +14,9 @@ import {
   Target,
   Loader2,
   X,
+  TrendingUp,
+  RefreshCw,
+  Sparkles,
 } from "lucide-react"
 
 type Goal = {
@@ -24,6 +27,16 @@ type Goal = {
   dateCreated?: string
   accumulated?: number
   progress?: number
+}
+
+type GoalPredictionResultDTO = {
+  goalDescription: string
+  successProbability: number
+  currentMonthlyContribution: number
+  recommendedMonthlyContribution: number
+  worstCaseScenario: number
+  bestCaseScenario: number
+  recommendationMessage: string
 }
 
 export default function GoalsPage() {
@@ -59,13 +72,20 @@ export default function GoalsPage() {
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
-  // *** NOVO: CONTRIBUIR META ***
+  // CONTRIBUIR META
   const [showContrib, setShowContrib] = useState(false)
   const [contribId, setContribId] = useState<string | null>(null)
   const [contribDesc, setContribDesc] = useState("")
   const [contribAmount, setContribAmount] = useState("")
   const [contribSaving, setContribSaving] = useState(false)
   const [contribError, setContribError] = useState<string | null>(null)
+
+  // ✅ NOVO: PREVISÃO DA META
+  const [showPrediction, setShowPrediction] = useState(false)
+  const [predictionGoal, setPredictionGoal] = useState<Goal | null>(null)
+  const [prediction, setPrediction] = useState<GoalPredictionResultDTO | null>(null)
+  const [predictionLoading, setPredictionLoading] = useState(false)
+  const [predictionError, setPredictionError] = useState<string | null>(null)
 
   function ensureDDMMYYYY(d: string) {
     if (!d) return ""
@@ -82,6 +102,32 @@ export default function GoalsPage() {
       style: "currency",
       currency: "BRL",
     }).format(v ?? 0)
+
+  const toBRLInput = (v: number) => {
+    if (!Number.isFinite(v)) return ""
+    return v.toFixed(2).replace(".", ",")
+  }
+
+  const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
+
+  const formatPercent = (p: number | undefined | null) => {
+    const v = Number(p ?? 0)
+    const pct = clamp(Math.round(v * 100), 0, 100)
+    return pct
+  }
+
+  const safeErrorMessage = (e: any) => {
+    const msg = e?.message || ""
+    // seu api() joga Error(text). Às vezes text é JSON string.
+    try {
+      const j = JSON.parse(msg)
+      if (j?.message) return String(j.message)
+      if (j?.error) return String(j.error)
+      return msg || "Erro inesperado."
+    } catch {
+      return msg || "Erro inesperado."
+    }
+  }
 
   const loadGoals = async (cid: string) => {
     setIsLoading(true)
@@ -168,7 +214,7 @@ export default function GoalsPage() {
       await loadGoals(clientId)
       closeNew()
     } catch (e: any) {
-      setNewError(e?.message || "Erro ao criar meta.")
+      setNewError(safeErrorMessage(e) || "Erro ao criar meta.")
     } finally {
       setNewSaving(false)
     }
@@ -239,15 +285,9 @@ export default function GoalsPage() {
     const newDesc = editDescription.trim()
     const newDate = ensureDDMMYYYY(editDate)
 
-    if (!original || original.description !== newDesc) {
-      body.description = newDesc
-    }
-    if (!original || original.targetAmount !== amountNumber) {
-      body.targetAmount = amountNumber
-    }
-    if (!original || ensureDDMMYYYY(original.targetDate) !== newDate) {
-      body.targetDate = newDate
-    }
+    if (!original || original.description !== newDesc) body.description = newDesc
+    if (!original || original.targetAmount !== amountNumber) body.targetAmount = amountNumber
+    if (!original || ensureDDMMYYYY(original.targetDate) !== newDate) body.targetDate = newDate
 
     if (Object.keys(body).length === 0) {
       setEditError("Nenhuma alteração detectada.")
@@ -262,12 +302,10 @@ export default function GoalsPage() {
         body: JSON.stringify(body),
       })
 
-      if (clientId) {
-        await loadGoals(clientId)
-      }
+      if (clientId) await loadGoals(clientId)
       closeEdit()
     } catch (e: any) {
-      setEditError(e?.message || "Não foi possível salvar a meta.")
+      setEditError(safeErrorMessage(e) || "Não foi possível salvar a meta.")
     } finally {
       setEditSaving(false)
     }
@@ -296,22 +334,20 @@ export default function GoalsPage() {
         auth: true,
       })
 
-      if (clientId) {
-        await loadGoals(clientId)
-      }
+      if (clientId) await loadGoals(clientId)
       closeDelete()
     } catch (e: any) {
-      setDeleteError(e?.message || "Não foi possível excluir a meta.")
+      setDeleteError(safeErrorMessage(e) || "Não foi possível excluir a meta.")
     } finally {
       setDeleteLoading(false)
     }
   }
 
-  // --------- *** CONTRIBUIR META *** ----------
-  const openContrib = (goal: Goal) => {
+  // --------- CONTRIBUIR META ----------
+  const openContrib = (goal: Goal, presetAmount?: number) => {
     setContribId(goal.id)
     setContribDesc(goal.description || "")
-    setContribAmount("")
+    setContribAmount(typeof presetAmount === "number" ? toBRLInput(presetAmount) : "")
     setContribError(null)
     setShowContrib(true)
   }
@@ -348,16 +384,54 @@ export default function GoalsPage() {
         body: JSON.stringify({ amount: amountNumber }),
       })
 
-      if (clientId) {
-        await loadGoals(clientId)
-      }
+      if (clientId) await loadGoals(clientId)
       closeContrib()
     } catch (e: any) {
-      setContribError(e?.message || "Não foi possível registrar a contribuição.")
+      setContribError(safeErrorMessage(e) || "Não foi possível registrar a contribuição.")
     } finally {
       setContribSaving(false)
     }
   }
+
+  // --------- ✅ PREVISÃO DA META ----------
+  const closePrediction = () => {
+    setShowPrediction(false)
+    setPredictionGoal(null)
+    setPrediction(null)
+    setPredictionError(null)
+    setPredictionLoading(false)
+  }
+
+  const fetchPrediction = async (goalId: string) => {
+    setPredictionLoading(true)
+    setPredictionError(null)
+    setPrediction(null)
+    try {
+      const res = await api<GoalPredictionResultDTO>(`/goals/${goalId}/prediction`, { auth: true })
+      setPrediction(res)
+    } catch (e: any) {
+      setPredictionError(safeErrorMessage(e) || "Não foi possível gerar a previsão.")
+    } finally {
+      setPredictionLoading(false)
+    }
+  }
+
+  const openPrediction = async (goal: Goal) => {
+    setPredictionGoal(goal)
+    setShowPrediction(true)
+    await fetchPrediction(goal.id)
+  }
+
+  const applyRecommendedContribution = () => {
+    if (!predictionGoal || !prediction) return
+    const recommended = Number(prediction.recommendedMonthlyContribution ?? 0)
+    closePrediction()
+    openContrib(predictionGoal, recommended)
+  }
+
+  const probabilityPct = prediction ? formatPercent(prediction.successProbability) : 0
+  const probLabel =
+    probabilityPct >= 85 ? "Muito alta" : probabilityPct >= 65 ? "Boa" : probabilityPct >= 45 ? "Moderada" : "Baixa"
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -435,6 +509,7 @@ export default function GoalsPage() {
                       {goal.description}
                     </h2>
                   </div>
+
                   <div className="space-y-2 text-sm text-slate-600 mb-4">
                     <p>
                       Valor alvo:{" "}
@@ -449,6 +524,7 @@ export default function GoalsPage() {
                         {ensureDDMMYYYY(goal.targetDate) || "—"}
                       </span>
                     </p>
+
                     {typeof goal.accumulated === "number" && (
                       <p>
                         Já acumulado:{" "}
@@ -457,17 +533,20 @@ export default function GoalsPage() {
                         </span>
                       </p>
                     )}
+
                     {typeof goal.progress === "number" && (
                       <p className="text-xs text-emerald-600">
                         Progresso: {goal.progress.toFixed(1)}%
                       </p>
                     )}
+
                     {goal.dateCreated && (
                       <p className="text-[11px] text-slate-400">
                         Criada em: {goal.dateCreated}
                       </p>
                     )}
                   </div>
+
                   <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => openContrib(goal)}
@@ -476,6 +555,16 @@ export default function GoalsPage() {
                       <Plus className="w-4 h-4" />
                       Contribuir
                     </button>
+
+                    {/* ✅ NOVO: botão de previsão */}
+                    <button
+                      onClick={() => openPrediction(goal)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-sm hover:bg-indigo-100"
+                    >
+                      <TrendingUp className="w-4 h-4" />
+                      Previsão
+                    </button>
+
                     <button
                       onClick={() => openEdit(goal)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 text-sm hover:bg-slate-100"
@@ -483,6 +572,7 @@ export default function GoalsPage() {
                       <Pencil className="w-4 h-4" />
                       Editar
                     </button>
+
                     <button
                       onClick={() => openDelete(goal)}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-600 text-sm hover:bg-rose-100"
@@ -734,6 +824,176 @@ export default function GoalsPage() {
                 {contribSaving ? "Registrando..." : "Contribuir"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ✅ Modal Previsão */}
+      {showPrediction && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl p-6 relative">
+            <button
+              onClick={closePrediction}
+              className="absolute right-4 top-4 text-slate-400 hover:text-slate-600"
+              aria-label="Fechar"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-start justify-between gap-4 mb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">
+                  Análise · Previsão da meta
+                </p>
+                <h2 className="text-xl font-semibold text-slate-900 flex items-center gap-2">
+                  <Sparkles className="w-5 h-5 text-indigo-500" />
+                  Previsão
+                </h2>
+                {predictionGoal?.description && (
+                  <p className="text-sm text-slate-600 mt-1">
+                    Meta:{" "}
+                    <span className="font-medium text-slate-900">
+                      {predictionGoal.description}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              <button
+                onClick={() => predictionGoal && fetchPrediction(predictionGoal.id)}
+                disabled={predictionLoading}
+                className="inline-flex items-center gap-2 px-3 h-9 rounded-lg bg-slate-50 text-slate-700 text-sm hover:bg-slate-100 disabled:opacity-60"
+              >
+                <RefreshCw className={`w-4 h-4 ${predictionLoading ? "animate-spin" : ""}`} />
+                Atualizar
+              </button>
+            </div>
+
+            {predictionError && (
+              <div className="mb-4 text-sm bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-3 py-2">
+                {predictionError}
+              </div>
+            )}
+
+            {predictionLoading ? (
+              <div className="flex items-center justify-center py-10 text-slate-500 text-sm gap-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Gerando previsão...
+              </div>
+            ) : prediction ? (
+              <div className="space-y-4">
+                {/* Probabilidade */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <div className="flex items-center justify-between gap-3 mb-2">
+                    <div>
+                      <p className="text-sm font-medium text-slate-900">
+                        Probabilidade de atingir a meta
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Classificação: <span className="font-medium">{probLabel}</span>
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-2xl font-semibold text-slate-900">
+                        {probabilityPct}%
+                      </p>
+                      <p className="text-xs text-slate-500">com a estratégia atual</p>
+                    </div>
+                  </div>
+
+                  <div className="h-3 bg-white rounded-full border border-slate-200 overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-500 rounded-full transition-all"
+                      style={{ width: `${probabilityPct}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Cards principais */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-xl p-4">
+                    <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">
+                      Contribuição atual
+                    </p>
+                    <p className="text-lg font-semibold text-slate-900">
+                      {formatCurrency(prediction.currentMonthlyContribution)}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Quanto você costuma aportar por mês.
+                    </p>
+                  </div>
+
+                  <div className="bg-white border border-slate-200 rounded-xl p-4">
+                    <p className="text-xs uppercase tracking-wide text-slate-400 mb-1">
+                      Contribuição recomendada
+                    </p>
+                    <p className="text-lg font-semibold text-slate-900">
+                      {formatCurrency(prediction.recommendedMonthlyContribution)}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Sugerida para aumentar a chance de sucesso.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Cenários */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="bg-rose-50 border border-rose-200 rounded-xl p-4">
+                    <p className="text-xs uppercase tracking-wide text-rose-500 mb-1">
+                      Pior cenário
+                    </p>
+                    <p className="text-lg font-semibold text-slate-900">
+                      {formatCurrency(prediction.worstCaseScenario)}
+                    </p>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Resultado conservador com variações desfavoráveis.
+                    </p>
+                  </div>
+
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                    <p className="text-xs uppercase tracking-wide text-emerald-600 mb-1">
+                      Melhor cenário
+                    </p>
+                    <p className="text-lg font-semibold text-slate-900">
+                      {formatCurrency(prediction.bestCaseScenario)}
+                    </p>
+                    <p className="text-xs text-slate-600 mt-1">
+                      Resultado otimista com variações favoráveis.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Recomendação */}
+                <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+                  <p className="text-sm font-medium text-slate-900 mb-1">
+                    Recomendações
+                  </p>
+                  <p className="text-sm text-slate-700 leading-relaxed">
+                    {prediction.recommendationMessage || "—"}
+                  </p>
+                </div>
+
+                <div className="flex flex-col md:flex-row justify-end gap-2 pt-2">
+                  <button
+                    onClick={closePrediction}
+                    className="px-4 h-10 rounded-lg bg-slate-100 text-slate-700 text-sm hover:bg-slate-200"
+                  >
+                    Fechar
+                  </button>
+
+                  <button
+                    onClick={applyRecommendedContribution}
+                    className="px-4 h-10 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-700"
+                  >
+                    Usar contribuição recomendada
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-sm text-slate-500 py-6">
+                Nenhuma previsão disponível.
+              </div>
+            )}
           </div>
         </div>
       )}

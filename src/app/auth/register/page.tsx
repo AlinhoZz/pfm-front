@@ -36,7 +36,7 @@ export default function RegisterPage() {
 
     setIsLoading(true)
     try {
-      const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
+      const base = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081"
       const res = await fetch(`${base}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

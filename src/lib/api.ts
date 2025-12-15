@@ -7,7 +7,7 @@ export async function api<T = unknown>(
   options: ApiOptions = {}
 ): Promise<T> {
   const base =
-    process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+    process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8081";
 
   const isBrowser = typeof window !== "undefined";
   const headers = new Headers(options.headers || {});
